@@ -121,7 +121,6 @@ const gcpEngine = (() => {
     setRecordingUI(false);
     stopTimer();
     updateStatusBadge("idle");
-    localStorage.removeItem("lastTranscript");
   };
 
   return { start, stop };
@@ -190,7 +189,6 @@ const browserEngine = (() => {
     setRecordingUI(false);
     stopTimer();
     updateStatusBadge("idle");
-    localStorage.removeItem("lastTranscript");
   };
 
   return { start, stop, isSupported };
