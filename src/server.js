@@ -1,19 +1,16 @@
 import express from "express";
 import http from "http";
 import path from "path";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Server } from "socket.io";
-import { config } from "./config.js";
 import { SpeechClient } from "@google-cloud/speech";
 import colors from "colors";
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
+import { config } from "./config.js";
+import { registerSocketHandlers } from "./socket/handlers.js";
 
-app.set("port", config.app.port);
-
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+// ─── Setup ───────────────────────────────────────────────────────────────────
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -21,69 +18,45 @@ if (!config.app.path_credentials) {
   console.error(
     "❌ ERROR: No se encontró la variable GOOGLE_APPLICATION_CREDENTIALS.".red
   );
+  //process.exit(1);
 }
 
-// Configurar Google Cloud Speech-to-Text
-const speechClient = new SpeechClient();
-const requestConfig = config.requestConfig;
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
 
-let recognizeStream = null;
-
+app.set("port", config.app.port);
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get("/", (req, res) => {
+app.get("/", (_req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-io.on("connection", (socket) => {
-  console.log("Nuevo Usuario Conectado".blue);
+// ─── Google Speech ────────────────────────────────────────────────────────────
 
-  socket.on("startTranscription", () => {
-    console.log("Iniciando transcripción...".green);
-    recognizeStream = speechClient
-      .streamingRecognize(requestConfig)
-      .on("error", (err) =>
-        console.error("Google Speech Error:".bgRed, err.message)
-      )
-      .on("data", (data) => {
-        if (data.results[0] && data.results[0].alternatives[0]) {
-          const transcript = data.results[0].alternatives[0].transcript;
-          const isFinal = data.results[0].isFinal;
-          console.log("Transcripción:".cyan, transcript);
-          socket.emit("transcription", { text: transcript, isFinal });
-        }
-      });
-  });
+const speechClient = new SpeechClient();
 
-  socket.on("audioData", (data) => {
-    if (recognizeStream && !recognizeStream.destroyed) {
-      recognizeStream.write(data);
-    } else {
-      console.warn("Intento de escribir en un stream cerrado.".red);
-    }
-  });
-  socket.on("stopTranscription", () => {
-    if (recognizeStream && !recognizeStream.destroyed) {
-      console.log("Transcripción detenida".red);
-      stopTranscription();
-    }
-  });
+// ─── Socket.IO ───────────────────────────────────────────────────────────────
 
-  socket.on("disconnect", () => {
-    console.log("Usuario desconectado".yellow);
-    if (recognizeStream) {
-      stopTranscription();
-    }
-  });
+registerSocketHandlers(io, speechClient, config.requestConfig);
+
+// ─── Server Start ─────────────────────────────────────────────────────────────
+
+server.listen(app.get("port"), () => {
+  console.log(`🚀 Server running at http://localhost:${app.get("port")}`.bgGreen.bold);
 });
 
-const stopTranscription = () => {
-  recognizeStream.end();
-  recognizeStream.destroy(); // Liberamos los recursos
-  recognizeStream = null; // Asignamos a null para evitar que se use más
-  console.log("Stream cerrado correctamente.".green);
+// ─── Graceful Shutdown ────────────────────────────────────────────────────────
+
+const shutdown = (signal) => {
+  console.log(`\n[server] Received ${signal}. Shutting down gracefully…`.yellow);
+  io.close(() => {
+    server.close(() => {
+      console.log("[server] Server closed.".green);
+      process.exit(0);
+    });
+  });
 };
 
-server.listen(app.get("port"), () =>
-  console.log(`Servidor en http://localhost:${app.get("port")}`.bgGreen.bold)
-);
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

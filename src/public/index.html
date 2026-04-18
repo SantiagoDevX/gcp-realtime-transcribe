@@ -3,75 +3,123 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="stylesheet" href="css/style.css" />
-    <script src="/socket.io/socket.io.js"></script>
-    <link
-      rel="shortcut icon"
-      href="./assets/img/favicon-144x140.png"
-      type="image/x-icon"
+    <meta
+      name="description"
+      content="Transcripción de voz a texto en tiempo real — Google Cloud Speech o API del navegador."
     />
     <title>NOVA Imaging | Voz a Texto</title>
+    <link rel="shortcut icon" href="./assets/img/favicon-144x140.png" type="image/x-icon" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="/socket.io/socket.io.js"></script>
   </head>
   <body>
+    <!-- Toast notifications -->
+    <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
     <header>
-      <a href="https://novaimaging.co/">
-        <img
-          class="img-logo"
-          src="./assets/img/nova-dark.png"
-          height="40"
-          title="NOVA Imaging"
-        />
+      <a href="https://novaimaging.co/" aria-label="Ir a NOVA Imaging">
+        <img class="img-logo" src="./assets/img/nova-dark.png" height="36" alt="NOVA Imaging" />
       </a>
-      <div class="container-title">
-        <h1>Voz a texto</h1>
+      <div class="header-title">
+        <span class="header-label">Voz a Texto</span>
+        <span class="powered-by">Real-time Transcription</span>
       </div>
     </header>
 
-    <div class="page-container">
-      <div class="container">
-        <h2>Voz a texto</h2>
-        <div class="controls">
+    <main class="page-container">
+      <div class="card" id="app-card" data-mode="browser" role="main">
+
+        <!-- Mode Toggle -->
+        <div class="mode-toggle" role="tablist" aria-label="Motor de transcripción">
+          <button
+            class="mode-btn active"
+            id="mode-browser"
+            role="tab"
+            aria-selected="true"
+            data-mode="browser"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M12 2.5C12 2.5 8.5 7 8.5 12s3.5 9.5 3.5 9.5M12 2.5C12 2.5 15.5 7 15.5 12s-3.5 9.5-3.5 9.5M2.5 12h19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            Navegador
+          </button>
+          <button
+            class="mode-btn"
+            id="mode-gcp"
+            role="tab"
+            aria-selected="false"
+            data-mode="gcp"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6.5 19a4.5 4.5 0 0 1 0-9H7a5 5 0 0 1 9.9-1A4.5 4.5 0 1 1 17.5 19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Google Cloud
+          </button>
+        </div>
+
+        <!-- Card Header -->
+        <div class="card-header">
+          <h1 class="card-title">Transcripción en Tiempo Real</h1>
+          <span id="status-badge" class="badge badge--idle" aria-live="polite">Inactivo</span>
+        </div>
+
+        <!-- Transcript Area -->
+        <div class="transcript-wrapper">
           <textarea
             class="transcript"
             name="transcript"
             id="transcript"
-            aria-label="Transcrito"
-            disabled
+            aria-label="Texto transcrito"
+            placeholder="Presiona el micrófono para comenzar…"
+            readonly
           ></textarea>
         </div>
-        <div class="container-button-timer">
+
+        <!-- Recorder Row -->
+        <div class="recorder">
           <button
-            class="recordButton"
+            class="record-btn"
             id="record-button"
-            aria-label="Empezar Transcipción"
-            title="Empezar Transcipción"
+            aria-label="Iniciar transcripción"
+            title="Iniciar transcripción"
           >
-            <img src="./assets/svg/mic.svg" alt="" />
+            <span class="pulse-ring" aria-hidden="true"></span>
+            <svg class="mic-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="11" rx="3" fill="rgba(255,255,255,0.25)" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M5 11a7 7 0 0 0 14 0" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+              <line x1="12" y1="18" x2="12" y2="22" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+              <line x1="9" y1="22" x2="15" y2="22" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
           </button>
-          <div class="count">
-            <div class="timer">00:00</div>
+          <div class="timer-display" aria-label="Tiempo de grabación">
+            <span class="timer" id="timer">00:00</span>
           </div>
         </div>
-        <div class="buttons">
-          <button
-            class="control"
-            id="copy-button"
-            title="Copiar"
-            aria-label="Copiar Transcipción"
-          >
-            <img src="./assets/svg/copy.svg" alt="" width="30" />
+
+        <!-- Action Bar -->
+        <div class="action-bar">
+          <button class="action-btn" id="copy-button" title="Copiar transcripción" aria-label="Copiar transcripción">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="18" height="18">
+              <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+            <span>Copiar</span>
           </button>
-          <button
-            class="control"
-            id="clear-button"
-            title="Limpiar"
-            aria-label="Borrar Transcipción"
-          >
-            <img src="./assets/svg/erase.svg" alt="" width="30" />
+          <button class="action-btn" id="clear-button" title="Limpiar transcripción" aria-label="Limpiar transcripción">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="18" height="18">
+              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Limpiar</span>
           </button>
         </div>
+
       </div>
-    </div>
+    </main>
+
     <script src="./js/main.js"></script>
   </body>
 </html>
